@@ -1,60 +1,71 @@
-import { collection, addDoc, doc, setDoc, increment, getDocs, query, orderBy, limit } from 'firebase/firestore';
-import { db } from './firebase';
+import { db } from '../firebase/config';
+import { collection, addDoc, query, where, orderBy, getDocs, limit, serverTimestamp } from 'firebase/firestore';
+import { AnalysisRunRecord, ModuleType, SecondaryMetric } from '../types';
 
-export interface AnalysisRecord {
-  id?: string;
-  module: 'DNA' | 'RNA';
+export interface SaveAnalysisParams {
+  module: ModuleType;
   sequence: string;
   length: number;
-  gcContent: number;
-  secondaryMetric: {
-    label: string;
-    value: number;
-  };
+  gcContent?: number;
+  isoelectricPoint?: number;
+  molecularWeight?: number;
+  secondaryMetric?: SecondaryMetric;
   summary: string;
-  timestamp: string;
 }
 
 export const saveAnalysisRun = async (
-  uid: string,
-  record: Omit<AnalysisRecord, 'id' | 'timestamp'>
+  userId: string,
+  params: SaveAnalysisParams
 ): Promise<string> => {
-  const userAnalysesRef = collection(db, 'users', uid, 'analyses');
-  const userDocRef = doc(db, 'users', uid);
+  if (!userId) {
+    throw new Error('User ID is required to save an analysis run.');
+  }
 
-  // Wrap the Firestore write in a 5-second timeout promise
-  const savePromise = addDoc(userAnalysesRef, {
-    ...record,
-    timestamp: new Date().toISOString()
-  });
+  const runsRef = collection(db, 'analysis_runs');
+  
+  const payload: Omit<AnalysisRunRecord, 'id'> = {
+    userId,
+    module: params.module,
+    sequence: params.sequence,
+    length: params.length,
+    summary: params.summary,
+    createdAt: serverTimestamp(),
+  };
 
-  const timeoutPromise = new Promise<never>((_, reject) =>
-    setTimeout(() => reject(new Error('Save request timed out. Check Firestore rules.')), 6000)
-  );
+  if (params.gcContent !== undefined) {
+    payload.gcContent = params.gcContent;
+  }
+  if (params.isoelectricPoint !== undefined) {
+    payload.isoelectricPoint = params.isoelectricPoint;
+  }
+  if (params.molecularWeight !== undefined) {
+    payload.molecularWeight = params.molecularWeight;
+  }
+  if (params.secondaryMetric !== undefined) {
+    payload.secondaryMetric = params.secondaryMetric;
+  }
 
-  const docRef = await Promise.race([savePromise, timeoutPromise]);
-
-  // Non-blocking counter increment using merge to avoid missing document errors
-  setDoc(userDocRef, { analysesRun: increment(1) }, { merge: true }).catch((err) => {
-    console.warn('Could not increment analyses counter:', err);
-  });
-
+  const docRef = await addDoc(runsRef, payload);
   return docRef.id;
 };
 
-export const fetchRecentAnalyses = async (uid: string, maxItems: number = 5): Promise<AnalysisRecord[]> => {
-  try {
-    const userAnalysesRef = collection(db, 'users', uid, 'analyses');
-    const q = query(userAnalysesRef, orderBy('timestamp', 'desc'), limit(maxItems));
-    const snapshot = await getDocs(q);
+export const getUserAnalysisHistory = async (
+  userId: string,
+  maxRecords: number = 20
+): Promise<AnalysisRunRecord[]> => {
+  if (!userId) return [];
 
-    return snapshot.docs.map((docSnap) => ({
-      id: docSnap.id,
-      ...(docSnap.data() as Omit<AnalysisRecord, 'id'>)
-    }));
-  } catch (err) {
-    console.warn('Error fetching recent analyses:', err);
-    return [];
-  }
+  const runsRef = collection(db, 'analysis_runs');
+  const q = query(
+    runsRef,
+    where('userId', '==', userId),
+    orderBy('createdAt', 'desc'),
+    limit(maxRecords)
+  );
+
+  const snapshot = await getDocs(q);
+  return snapshot.docs.map((doc) => ({
+    id: doc.id,
+    ...(doc.data() as Omit<AnalysisRunRecord, 'id'>),
+  }));
 };
-                             
