@@ -1,17 +1,3 @@
-export type Theme = 'dark' | 'light';
-
-export type UserRole = 'student' | 'researcher' | 'educator' | 'admin';
-
-export interface UserProfile {
-  uid: string;
-  email: string;
-  displayName: string;
-  institution?: string;
-  role: UserRole;
-  createdAt: string;
-  analysesRun: number;
-}
-
 export type ActivePage = 
   | 'landing'
   | 'login'
@@ -31,26 +17,45 @@ export type ActivePage =
   | 'profile'
   | 'admin';
 
-export interface NavItem {
-  id: ActivePage;
+export type ModuleType = 'DNA' | 'RNA' | 'Protein' | 'Alignment' | 'FASTA' | 'NCBI' | 'BLAST';
+
+export interface SecondaryStructure {
+  helix_percent: number;
+  turn_percent: number;
+  sheet_percent: number;
+}
+
+export interface ProteinAnalysisData {
+  sequence: string;
+  length: number;
+  molecular_weight: number;
+  isoelectric_point: number;
+  charge_at_ph_7_4: number;
+  instability_index: number;
+  stability_status: string;
+  aromaticity: number;
+  gravy: number;
+  secondary_structure: SecondaryStructure;
+  amino_acid_counts: Record<string, number>;
+}
+
+export interface SecondaryMetric {
   label: string;
-  iconName: string;
-  badge?: string;
-  phase: number;
-  requiresAuth?: boolean;
+  value: string | number;
 }
 
-export interface MetricSummary {
-  title: string;
-  value: string;
-  delta: string;
-  status: 'positive' | 'neutral' | 'accent';
-}
-
-export interface LabActivity {
-  id: string;
-  type: 'DNA' | 'RNA' | 'PROTEIN' | 'BLAST' | 'ALIGNMENT';
-  title: string;
-  timestamp: string;
-  status: 'Completed' | 'Queued' | 'Failed';
+export interface AnalysisRunRecord {
+  id?: string;
+  userId: string;
+  module: ModuleType;
+  sequence: string;
+  length: number;
+  // DNA / RNA fields (optional for proteins)
+  gcContent?: number;
+  // Protein-specific fields
+  isoelectricPoint?: number;
+  molecularWeight?: number;
+  secondaryMetric?: SecondaryMetric;
+  summary: string;
+  createdAt: any;
 }
